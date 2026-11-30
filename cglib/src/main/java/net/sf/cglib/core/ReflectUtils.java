@@ -58,7 +58,7 @@ public class ReflectUtils {
                                                                                  Integer.TYPE,
                                                                                  Integer.TYPE,
                                                                                  ProtectionDomain.class });
-                            defineClass.setAccessible(true);
+                            makeAccessible(defineClass);
                             return defineClass;
                     }
                 });
@@ -540,5 +540,66 @@ public class ReflectUtils {
             }
         }
         return result;
+    }
+
+    /**
+     * Makes a member accessible. When {@link AccessibleObject#setAccessible(boolean)} fails, as on
+     * Java 16 and later for {@code ClassLoader.defineClass} unless the JVM is started with
+     * {@code --add-opens java.base/java.lang=ALL-UNNAMED}, this tries Burningwave Reflection
+     * ({@code org.burningwave:reflection}) if it is in the class path together with ToolFactory JVM
+     * Driver ({@code io.github.toolfactory:jvm-driver}). Both are accessed through reflection, so
+     * cglib does not depend on them. A {@link SecurityException} is rethrown, so a security manager
+     * is never bypassed.
+     */
+    private static void makeAccessible(AccessibleObject member) {
+        try {
+            member.setAccessible(true);
+        } catch (SecurityException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            if (!BurningwaveReflection.setAccessible(member)) {
+                throw e;
+            }
+        }
+    }
+
+    /**
+     * Accesses Burningwave Reflection through reflection, if it is available.
+     */
+    private static class BurningwaveReflection {
+        private static final Object FACADE;
+        private static final Method SET_ACCESSIBLE;
+
+        static {
+            Object facade = null;
+            Method setAccessible = null;
+            try {
+                Class facadeClass = Class.forName("org.burningwave.reflection.Facade", true,
+                                                  ReflectUtils.class.getClassLoader());
+                Object instance = facadeClass.getField("INSTANCE").get(null);
+                // the driver is null when ToolFactory JVM Driver is not available
+                if (facadeClass.getMethod("getDriver", new Class[0]).invoke(instance, new Object[0]) != null) {
+                    setAccessible = facadeClass.getMethod("setAccessible",
+                                                          new Class[]{ AccessibleObject.class, Boolean.TYPE });
+                    facade = instance;
+                }
+            } catch (Throwable t) {
+                // Burningwave Reflection is not available
+            }
+            FACADE = facade;
+            SET_ACCESSIBLE = setAccessible;
+        }
+
+        static boolean setAccessible(AccessibleObject member) {
+            if (FACADE == null) {
+                return false;
+            }
+            try {
+                SET_ACCESSIBLE.invoke(FACADE, new Object[]{ member, Boolean.TRUE });
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
     }
 }
