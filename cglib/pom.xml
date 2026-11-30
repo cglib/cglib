@@ -71,6 +71,14 @@
             <groupId>junit</groupId>
             <artifactId>junit</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.burningwave</groupId>
+            <artifactId>reflection</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.github.toolfactory</groupId>
+            <artifactId>jvm-driver</artifactId>
+        </dependency>
     </dependencies>
 
 </project>
